@@ -1,0 +1,460 @@
+<template>
+  <el-dialog
+    :title="title"
+    v-model="localOpen"
+    width="80%"
+    append-to-body
+    destroy-on-close
+    class="repair-notice-dialog"
+  >
+    <el-form
+      ref="noticeRef"
+      :model="localForm"
+      :rules="rules"
+      label-width="120px"
+      class="repair-notice-form"
+    >
+      <!-- 基本信息 -->
+      <div class="form-section">
+        <div class="section-title">基本信息</div>
+        <el-row :gutter="20">
+          <el-col :span="12">
+            <el-form-item label="返修通知单号" prop="noticeNo">
+              <el-input
+                v-model="localForm.noticeNo"
+                placeholder="系统自动生成"
+                disabled
+              />
+            </el-form-item>
+          </el-col>
+
+          <el-col :span="12">
+            <el-form-item label="项目包编码" prop="projectPackageCode">
+              <el-input
+                v-model="localForm.projectPackageCode"
+                placeholder="请输入项目包编码"
+                clearable
+              />
+            </el-form-item>
+          </el-col>
+
+          <el-col :span="12">
+            <el-form-item label="设备来源" prop="deviceSource">
+              <el-input
+                v-model="localForm.deviceSource"
+                placeholder="请输入设备来源"
+                clearable
+              />
+            </el-form-item>
+          </el-col>
+        </el-row>
+      </div>
+
+      <el-divider/>
+
+      <!-- 送修信息 -->
+      <div class="form-section">
+        <div class="section-title">送修信息</div>
+        <el-row :gutter="20">
+          <el-col :span="12">
+            <el-form-item label="送修人姓名" prop="applicantName">
+              <el-input
+                v-model="localForm.applicantName"
+                placeholder="请输入送修人姓名"
+                clearable
+              />
+            </el-form-item>
+          </el-col>
+
+          <el-col :span="12">
+            <el-form-item label="送修人ID" prop="applicantId">
+              <el-input
+                v-model="localForm.applicantId"
+                placeholder="请输入送修人ID"
+                clearable
+              />
+            </el-form-item>
+          </el-col>
+
+          <el-col :span="12">
+            <el-form-item label="发起机构名称" prop="applicantDeptName">
+              <el-input
+                v-model="localForm.applicantDeptName"
+                placeholder="请输入发起机构名称"
+                clearable
+              />
+            </el-form-item>
+          </el-col>
+
+          <el-col :span="12">
+            <el-form-item label="发起机构ID" prop="applicantDeptId">
+              <el-input
+                v-model="localForm.applicantDeptId"
+                placeholder="请输入发起机构ID"
+                clearable
+              />
+            </el-form-item>
+          </el-col>
+        </el-row>
+      </div>
+
+      <el-divider/>
+
+      <!-- 处理与交接 -->
+      <div class="form-section">
+        <div class="section-title">处理与交接</div>
+        <el-row :gutter="20">
+          <el-col :span="12">
+            <el-form-item label="处理人姓名" prop="handlerName">
+              <el-input
+                v-model="localForm.handlerName"
+                placeholder="请输入处理人姓名"
+                clearable
+              />
+            </el-form-item>
+          </el-col>
+
+          <el-col :span="12">
+            <el-form-item label="处理人ID" prop="handlerId">
+              <el-input
+                v-model="localForm.handlerId"
+                placeholder="请输入处理人ID"
+                clearable
+              />
+            </el-form-item>
+          </el-col>
+
+          <el-col :span="12">
+            <el-form-item label="处理机构名称" prop="handlerDeptName">
+              <el-input
+                v-model="localForm.handlerDeptName"
+                placeholder="请输入处理机构名称"
+                clearable
+              />
+            </el-form-item>
+          </el-col>
+
+          <el-col :span="12">
+            <el-form-item label="处理机构ID" prop="handlerDeptId">
+              <el-input
+                v-model="localForm.handlerDeptId"
+                placeholder="请输入处理机构ID"
+                clearable
+              />
+            </el-form-item>
+          </el-col>
+
+          <el-col :span="12">
+            <el-form-item label="交接状态" prop="handoverStatus">
+              <el-select
+                v-model="localForm.handoverStatus"
+                placeholder="请选择交接状态"
+                clearable
+                style="width: 100%"
+              >
+                <el-option
+                  v-for="dict in handover_status"
+                  :key="dict.value"
+                  :label="dict.label"
+                  :value="dict.value"
+                />
+              </el-select>
+            </el-form-item>
+          </el-col>
+
+          <el-col :span="12">
+            <el-form-item label="单据状态" prop="status">
+              <el-select
+                v-model="localForm.status"
+                placeholder="请选择单据状态"
+                clearable
+                style="width: 100%"
+              >
+                <el-option
+                  v-for="dict in repair_notice_status"
+                  :key="dict.value"
+                  :label="dict.label"
+                  :value="dict.value"
+                />
+              </el-select>
+            </el-form-item>
+          </el-col>
+        </el-row>
+      </div>
+
+      <el-divider/>
+
+      <!-- 故障件与物流 -->
+      <div class="form-section">
+        <div class="section-title">故障件与物流</div>
+        <el-row :gutter="20">
+          <el-col :span="12">
+            <el-form-item label="故障件类型" prop="faultyDeviceType">
+              <el-input
+                v-model="localForm.faultyDeviceType"
+                placeholder="请输入故障件类型"
+                clearable
+              />
+            </el-form-item>
+          </el-col>
+
+          <el-col :span="12">
+            <el-form-item label="故障件名称" prop="faultyDeviceName">
+              <el-input
+                v-model="localForm.faultyDeviceName"
+                placeholder="请输入故障件名称"
+                clearable
+              />
+            </el-form-item>
+          </el-col>
+
+          <el-col :span="12">
+            <el-form-item label="故障件品牌" prop="faultyDeviceBrand">
+              <el-input
+                v-model="localForm.faultyDeviceBrand"
+                placeholder="请输入故障件品牌"
+                clearable
+              />
+            </el-form-item>
+          </el-col>
+
+          <el-col :span="12">
+            <el-form-item label="故障件型号" prop="faultyDeviceModel">
+              <el-input
+                v-model="localForm.faultyDeviceModel"
+                placeholder="请输入故障件型号"
+                clearable
+              />
+            </el-form-item>
+          </el-col>
+
+          <el-col :span="12">
+            <el-form-item label="送修数量" prop="repairQuantity">
+              <el-input-number
+                v-model="localForm.repairQuantity"
+                :min="1"
+                controls-position="right"
+                style="width: 100%"
+              />
+            </el-form-item>
+          </el-col>
+
+          <el-col :span="12">
+            <el-form-item label="寄出日期" prop="shippedDate">
+              <el-date-picker
+                v-model="localForm.shippedDate"
+                type="date"
+                value-format="YYYY-MM-DD"
+                placeholder="请选择寄出日期"
+                clearable
+                style="width: 100%"
+              />
+            </el-form-item>
+          </el-col>
+
+          <el-col :span="12">
+            <el-form-item label="物流单位" prop="logisticsCompany">
+              <el-input
+                v-model="localForm.logisticsCompany"
+                placeholder="请输入物流单位"
+                clearable
+              />
+            </el-form-item>
+          </el-col>
+
+          <el-col :span="12">
+            <el-form-item label="物流单号" prop="logisticsNo">
+              <el-input
+                v-model="localForm.logisticsNo"
+                placeholder="请输入物流单号"
+                clearable
+              />
+            </el-form-item>
+          </el-col>
+
+          <el-col :span="12">
+            <el-form-item label="运费" prop="freight">
+              <el-input
+                v-model="localForm.freight"
+                placeholder="请输入运费"
+                clearable
+              />
+            </el-form-item>
+          </el-col>
+        </el-row>
+      </div>
+
+      <el-divider/>
+
+      <!-- 地址与备注 -->
+      <div class="form-section">
+        <div class="section-title">地址与备注</div>
+        <el-row :gutter="20">
+          <el-col :span="24">
+            <el-form-item label="省市区县" required>
+              <RegionSelect
+                v-model:provinceCode="localForm.provinceCode"
+                v-model:provinceName="localForm.provinceName"
+                v-model:cityCode="localForm.cityCode"
+                v-model:cityName="localForm.cityName"
+                v-model:districtCode="localForm.districtCode"
+                v-model:districtName="localForm.districtName"
+              />
+            </el-form-item>
+          </el-col>
+
+          <el-col :span="24">
+            <el-form-item label="回寄地址" prop="returnAddress">
+              <el-input
+                v-model="localForm.returnAddress"
+                type="textarea"
+                :rows="3"
+                placeholder="请输入详细回寄地址"
+                maxlength="300"
+                show-word-limit
+              />
+            </el-form-item>
+          </el-col>
+
+          <el-col :span="24">
+            <el-form-item label="交接备注" prop="handoverRemark">
+              <el-input
+                v-model="localForm.handoverRemark"
+                type="textarea"
+                :rows="2"
+                placeholder="请输入交接备注"
+                maxlength="200"
+                show-word-limit
+              />
+            </el-form-item>
+          </el-col>
+
+          <el-col :span="24">
+            <el-form-item label="备注" prop="remark">
+              <el-input
+                v-model="localForm.remark"
+                type="textarea"
+                :rows="2"
+                placeholder="请输入备注"
+                maxlength="200"
+                show-word-limit
+              />
+            </el-form-item>
+          </el-col>
+        </el-row>
+      </div>
+    </el-form>
+
+    <template #footer>
+      <div class="dialog-footer">
+        <el-button :loading="buttonLoading" type="primary" @click="handleSubmit">
+          确 定
+        </el-button>
+        <el-button @click="$emit('cancel')">取 消</el-button>
+      </div>
+    </template>
+  </el-dialog>
+</template>
+
+<script setup>
+import {getCurrentInstance, ref, watch} from "vue";
+import RegionSelect from "@/components/RegionSelect/index.vue";
+
+const {proxy} = getCurrentInstance();
+const {handover_status, repair_notice_status} = proxy.useDict(
+  "handover_status",
+  "repair_notice_status"
+);
+
+const props = defineProps({
+  open: {
+    type: Boolean,
+    default: false
+  },
+  title: {
+    type: String,
+    default: ""
+  },
+  form: {
+    type: Object,
+    required: true
+  },
+  rules: {
+    type: Object,
+    default: () => ({})
+  },
+  buttonLoading: {
+    type: Boolean,
+    default: false
+  }
+});
+
+const emit = defineEmits(["update:open", "submit", "cancel"]);
+
+const localOpen = ref(props.open);
+const localForm = ref({...props.form});
+const noticeRef = ref();
+
+watch(
+  () => props.open,
+  (val) => {
+    localOpen.value = val;
+  },
+  {immediate: true}
+);
+
+watch(localOpen, (val) => {
+  emit("update:open", val);
+});
+
+watch(
+  () => props.form,
+  (val) => {
+    localForm.value = {...val};
+  },
+  {deep: true, immediate: true}
+);
+
+/**
+ * 提交时将表单实例和表单数据一起返回给父组件处理
+ */
+function handleSubmit() {
+  emit("submit", {
+    formRef: noticeRef.value,
+    formData: localForm.value
+  });
+}
+
+defineExpose({
+  noticeRef
+});
+</script>
+
+<style scoped>
+.repair-notice-dialog :deep(.el-dialog__body) {
+  max-height: 10vh;
+  overflow-y: auto;
+  padding-top: 1px;
+}
+
+.repair-notice-form {
+  padding-right: 4px;
+}
+
+.form-section {
+  margin-bottom: 4px;
+}
+
+.section-title {
+  margin-bottom: 16px;
+  padding-left: 10px;
+  border-left: 3px solid var(--el-color-primary);
+  font-size: 14px;
+  font-weight: 600;
+  color: var(--el-text-color-primary);
+}
+
+.dialog-footer {
+  text-align: right;
+}
+</style>

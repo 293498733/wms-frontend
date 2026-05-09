@@ -1,0 +1,1 @@
+import{H as t}from"./index.c820f9c2.js";function i(e){return t({url:"/wms/shipmentOrderDetail/"+e,method:"delete"})}function d(e){return t({url:"/wms/shipmentOrderDetail/list/"+e,method:"get"})}export{i as d,d as l};

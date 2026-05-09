@@ -1,0 +1,1 @@
+import{H as r}from"./index.c820f9c2.js";function l(e){return r({url:"/wms/checkOrderDetail/list",method:"get",params:e})}function i(e){return r({url:"/wms/checkOrderDetail/"+e,method:"delete"})}export{i as d,l};

@@ -1,0 +1,78 @@
+import request from "@/utils/request";
+
+// 查询列表
+export function listNotice(query) {
+  return request({
+    url: "/wms/RepairNotice/list",
+    method: "get",
+    params: query
+  });
+}
+
+// 查询详情
+export function getNotice(id) {
+  return request({
+    url: `/wms/RepairNotice/${id}`,
+    method: "get"
+  });
+}
+
+// 新增
+export function addNotice(data) {
+  return request({
+    url: "/wms/RepairNotice",
+    method: "post",
+    data
+  });
+}
+
+// 修改
+export function updateNotice(data) {
+  return request({
+    url: "/wms/RepairNotice",
+    method: "put",
+    data
+  });
+}
+
+// 删除
+export function delNotice(id) {
+  return request({
+    url: `/wms/RepairNotice/${id}`,
+    method: "delete"
+  });
+}
+
+// 暂存
+export function saveDraftNotice(data) {
+  return request({
+    url: "/wms/RepairNotice/draft",
+    method: "post",
+    data
+  });
+}
+
+// 提交处理
+export function submitRepairNotice(data) {
+  return request({
+    url: "/wms/RepairNotice/submit",
+    method: "post",
+    data
+  });
+}
+
+// 开始处理
+export function startProcessNotice(id) {
+  return request({
+    url: `/wms/RepairNotice/startProcess/${id}`,
+    method: "post"
+  });
+}
+
+// 处理完成
+export function finishRepairNotice(id) {
+  return request({
+    url: `/wms/RepairNotice/finish/${id}`,
+    method: "post"
+  });
+}

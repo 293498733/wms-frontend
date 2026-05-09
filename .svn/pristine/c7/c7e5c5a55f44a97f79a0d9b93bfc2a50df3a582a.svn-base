@@ -1,0 +1,1 @@
+import{H as r}from"./index.c820f9c2.js";function i(e){return r({url:"/wms/receiptOrderDetail/"+e,method:"delete"})}function d(e){return r({url:"/wms/receiptOrderDetail/list/"+e,method:"get"})}export{i as d,d as l};

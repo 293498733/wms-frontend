@@ -1,0 +1,251 @@
+<template>
+  <div class="faulty-item-selector">
+    <div class="faulty-item-selector__input">
+      <el-input
+        :model-value="modelValue"
+        :placeholder="placeholder"
+        clearable
+        readonly
+        @clear="handleClear"
+      >
+        <template #append>
+          <el-button @click="openDialog">选择</el-button>
+        </template>
+      </el-input>
+    </div>
+
+    <el-dialog
+      v-model="dialogVisible"
+      title="选择故障件型号"
+      width="900px"
+      append-to-body
+      destroy-on-close
+      class="faulty-item-selector__dialog"
+    >
+      <div class="faulty-item-selector__toolbar">
+        <el-form :inline="true" :model="queryParams">
+          <el-form-item label="商品类型">
+            <el-input
+              :model-value="categoryText"
+              placeholder="按传入分类过滤，未传则查询全部"
+              disabled
+              style="width: 220px"
+            />
+          </el-form-item>
+
+          <el-form-item label="关键字">
+            <el-input
+              v-model="queryParams.keyword"
+              placeholder="请输入规格型号名称/编码"
+              clearable
+              style="width: 240px"
+              @keyup.enter="handleQuery"
+            />
+          </el-form-item>
+
+          <el-form-item>
+            <el-button type="primary" @click="handleQuery">查询</el-button>
+            <el-button @click="handleReset">重置</el-button>
+          </el-form-item>
+        </el-form>
+      </div>
+
+      <el-table
+        v-loading="loading"
+        :data="tableData"
+        border
+        highlight-current-row
+        height="420px"
+        @current-change="handleCurrentChange"
+        @row-dblclick="handleRowDbClick"
+      >
+        <el-table-column type="index" label="#" width="60" align="center" />
+
+        <el-table-column prop="itemName" label="规格型号名称" min-width="180" show-overflow-tooltip />
+        <el-table-column prop="itemCode" label="规格型号编码" min-width="140" show-overflow-tooltip />
+        <el-table-column prop="itemCategoryName" label="商品类型" min-width="140" show-overflow-tooltip />
+<!--        <el-table-column prop="brandName" label="品牌" min-width="120" show-overflow-tooltip />-->
+        <el-table-column label="品牌" min-width="140" show-overflow-tooltip>
+          <template #default="{ row }">
+            {{ wmsStore.itemBrandMap.get(row.itemBrand)?.brandName || '' }}
+          </template>
+        </el-table-column>
+        <el-table-column prop="unit" label="单位" width="90" align="center" />
+        <el-table-column prop="remark" label="备注" min-width="160" show-overflow-tooltip />
+      </el-table>
+
+      <template #footer>
+        <div class="faulty-item-selector__footer">
+          <el-button @click="dialogVisible = false">取消</el-button>
+          <el-button type="primary" :disabled="!currentRow" @click="handleConfirm">
+            确认选择
+          </el-button>
+        </div>
+      </template>
+    </el-dialog>
+  </div>
+</template>
+
+<script setup>
+import { computed, ref, watch } from "vue";
+import { ElMessage } from "element-plus";
+import { listItem } from "@/api/wms/item";
+import {useWmsStore} from "@/store/modules/wms";
+const wmsStore = useWmsStore()
+
+const props = defineProps({
+  modelValue: {
+    type: String,
+    default: ""
+  },
+  categoryId: {
+    type: [String, Number, null],
+    default: null
+  },
+  categoryText: {
+    type: String,
+    default: ""
+  },
+  placeholder: {
+    type: String,
+    default: "请选择故障件型号"
+  }
+});
+
+const emit = defineEmits([
+  "update:modelValue",
+  "select",
+  "clear"
+]);
+
+const dialogVisible = ref(false);
+const loading = ref(false);
+const tableData = ref([]);
+const currentRow = ref(null);
+
+const queryParams = ref({
+  keyword: ""
+});
+
+const normalizedCategoryId = computed(() => {
+  return props.categoryId === "" || props.categoryId === undefined ? null : props.categoryId;
+});
+
+watch(
+  () => props.categoryId,
+  () => {
+    if (dialogVisible.value) {
+      handleQuery();
+    }
+  }
+);
+
+function buildQueryParams() {
+  const params = {};
+
+  if (normalizedCategoryId.value !== null && normalizedCategoryId.value !== undefined) {
+    params.itemCategory = normalizedCategoryId.value;
+  }
+
+  const keyword = String(queryParams.value.keyword || "").trim();
+  if (keyword) {
+    params.itemName = keyword;
+  }
+
+  return params;
+}
+
+async function fetchList() {
+  loading.value = true;
+  try {
+    const res = await listItem(buildQueryParams());
+    const rows = Array.isArray(res?.rows)
+      ? res.rows
+      : Array.isArray(res?.data)
+        ? res.data
+        : [];
+
+    tableData.value = rows.map(row => ({
+      ...row,
+      itemCategoryName:
+        row.itemCategoryName ||
+        row.itemCategoryLabel ||
+        row.itemCategoryInfo?.categoryName ||
+        row.itemCategoryInfo?.itemCategoryName ||
+        row.itemCategoryInfo?.label ||
+        row.itemCategoryInfo?.name ||
+        "",
+      brandName:
+        row.brandName ||
+        row.itemBrandName ||
+        row.itemBrandInfo?.brandName ||
+        row.itemBrandInfo?.name ||
+        ""
+    }));
+
+    currentRow.value = null;
+  } catch (error) {
+    console.error("查询商品规格型号失败", error);
+    ElMessage.error("查询商品规格型号失败");
+  } finally {
+    loading.value = false;
+  }
+}
+
+function openDialog() {
+  dialogVisible.value = true;
+  fetchList();
+}
+
+function handleQuery() {
+  fetchList();
+}
+
+function handleReset() {
+  queryParams.value.keyword = "";
+  fetchList();
+}
+
+function handleCurrentChange(row) {
+  currentRow.value = row || null;
+}
+
+function handleRowDbClick(row) {
+  currentRow.value = row || null;
+  handleConfirm();
+}
+
+function handleConfirm() {
+  if (!currentRow.value) {
+    ElMessage.warning("请选择一个规格型号");
+    return;
+  }
+
+  emit("update:modelValue", currentRow.value.itemName || "");
+  emit("select", currentRow.value);
+  dialogVisible.value = false;
+}
+
+function handleClear() {
+  emit("update:modelValue", "");
+  emit("clear");
+}
+</script>
+
+<style scoped lang="scss">
+.faulty-item-selector {
+  width: 100%;
+}
+
+.faulty-item-selector__input {
+  width: 100%;
+}
+
+.faulty-item-selector__toolbar {
+  margin-bottom: 12px;
+}
+
+.faulty-item-selector__footer {
+  text-align: right;
+}
+</style>

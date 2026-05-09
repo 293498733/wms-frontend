@@ -1,0 +1,148 @@
+<template>
+  <div class="mobile-item-sku-list">
+    <div
+      v-for="(item, index) in localList"
+      :key="index"
+      class="mobile-item-sku-list__card"
+    >
+      <div class="mobile-item-sku-list__card-head">
+        <div class="mobile-item-sku-list__card-title">
+          规格 {{ index + 1 }}
+        </div>
+        <el-button
+          text
+          type="danger"
+          @click="handleDelete(index)"
+        >
+          删除
+        </el-button>
+      </div>
+
+      <div class="mobile-item-sku-list__form-grid">
+        <div class="mobile-item-sku-list__form-item">
+          <div class="mobile-item-sku-list__label">规格名称</div>
+          <el-input v-model="item.skuName" placeholder="请输入规格名称" clearable />
+        </div>
+
+        <div class="mobile-item-sku-list__form-item">
+          <div class="mobile-item-sku-list__label">规格编号</div>
+          <el-input v-model="item.skuCode" placeholder="请输入规格编号" clearable />
+        </div>
+
+        <div class="mobile-item-sku-list__form-item">
+          <div class="mobile-item-sku-list__label">条码</div>
+          <el-input v-model="item.barcode" placeholder="请输入条码" clearable />
+        </div>
+      </div>
+
+      <div class="mobile-item-sku-list__block">
+        <div class="mobile-item-sku-list__block-title">长宽高（cm）</div>
+        <div class="mobile-item-sku-list__number-grid">
+          <div class="mobile-item-sku-list__number-item">
+            <div class="mobile-item-sku-list__label">长</div>
+            <el-input-number v-model="item.length" :min="0" :precision="1" :controls="false" style="width: 100%" />
+          </div>
+          <div class="mobile-item-sku-list__number-item">
+            <div class="mobile-item-sku-list__label">宽</div>
+            <el-input-number v-model="item.width" :min="0" :precision="1" :controls="false" style="width: 100%" />
+          </div>
+          <div class="mobile-item-sku-list__number-item">
+            <div class="mobile-item-sku-list__label">高</div>
+            <el-input-number v-model="item.height" :min="0" :precision="1" :controls="false" style="width: 100%" />
+          </div>
+        </div>
+      </div>
+
+      <div class="mobile-item-sku-list__block">
+        <div class="mobile-item-sku-list__block-title">净重 / 毛重（kg）</div>
+        <div class="mobile-item-sku-list__number-grid">
+          <div class="mobile-item-sku-list__number-item">
+            <div class="mobile-item-sku-list__label">净重</div>
+            <el-input-number v-model="item.netWeight" :min="0" :precision="3" :controls="false" style="width: 100%" />
+          </div>
+          <div class="mobile-item-sku-list__number-item">
+            <div class="mobile-item-sku-list__label">毛重</div>
+            <el-input-number v-model="item.grossWeight" :min="0" :precision="3" :controls="false" style="width: 100%" />
+          </div>
+        </div>
+      </div>
+
+      <div class="mobile-item-sku-list__block">
+        <div class="mobile-item-sku-list__block-title">成本价 / 销售价（元）</div>
+        <div class="mobile-item-sku-list__number-grid">
+          <div class="mobile-item-sku-list__number-item">
+            <div class="mobile-item-sku-list__label">成本价</div>
+            <el-input-number v-model="item.costPrice" :min="0" :precision="2" :controls="false" style="width: 100%" />
+          </div>
+          <div class="mobile-item-sku-list__number-item">
+            <div class="mobile-item-sku-list__label">销售价</div>
+            <el-input-number v-model="item.sellingPrice" :min="0" :precision="2" :controls="false" style="width: 100%" />
+          </div>
+        </div>
+      </div>
+    </div>
+
+    <div class="mobile-item-sku-list__footer">
+      <el-button type="primary" plain @click="handleAdd">
+        添加商品规格
+      </el-button>
+    </div>
+  </div>
+</template>
+
+<script setup name="MobileItemSkuList">
+import { computed } from "vue";
+import { ElMessage } from "element-plus";
+
+const props = defineProps({
+  modelValue: {
+    type: Array,
+    default: () => []
+  },
+  scanCode: {
+    type: String,
+    default: ""
+  }
+});
+
+const emit = defineEmits(["update:modelValue"]);
+
+const localList = computed({
+  get: () => props.modelValue,
+  set: value => emit("update:modelValue", value)
+});
+
+function createSku() {
+  return {
+    id: "",
+    itemId: "",
+    skuName: "",
+    skuCode: "",
+    barcode: "",
+    length: null,
+    width: null,
+    height: null,
+    netWeight: null,
+    grossWeight: null,
+    costPrice: null,
+    sellingPrice: null
+  };
+}
+
+function handleAdd() {
+  localList.value = [...localList.value, createSku()];
+}
+
+function handleDelete(index) {
+  if (localList.value.length === 1) {
+    ElMessage.warning("至少保留一个商品规格");
+    return;
+  }
+
+  const nextList = [...localList.value];
+  nextList.splice(index, 1);
+  localList.value = nextList;
+}
+</script>
+
+<style scoped lang="scss" src="./mobile-item-sku-list.scss"></style>

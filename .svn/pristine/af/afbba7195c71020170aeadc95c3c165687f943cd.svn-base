@@ -1,0 +1,91 @@
+<template>
+  <div class="app-container">
+    <!-- 查询区域 -->
+    <el-card>
+      <RepairNoticeQuery
+        ref="queryComponentRef"
+        v-model:queryParams="queryParams"
+        :show-search="showSearch"
+        :status-options="wms_repair_notice_status"
+        :handover-status-options="wms_repair_handover_status"
+        @search="handleQuery"
+        @reset="resetQuery"
+      />
+    </el-card>
+
+    <!-- 列表区域 -->
+    <el-card class="mt20">
+      <RepairNoticeTable
+        :loading="loading"
+        :notice-list="noticeList"
+        :total="total"
+        :query-params="queryParams"
+        :show-search="showSearch"
+        :status-options="wms_repair_notice_status"
+        :handover-status-options="wms_repair_handover_status"
+        @add="handleAdd"
+        @edit="handleUpdate"
+        @delete="handleDelete"
+        @export="handleExport"
+        @queryTable="getList"
+        @page-change="getList"
+        @update:showSearch="showSearch = $event"
+      />
+    </el-card>
+
+    <!-- 新增/修改弹窗 -->
+    <RepairNoticeDialog
+      ref="dialogRef"
+      v-model:open="open"
+      :title="title"
+      :form="form"
+      :rules="rules"
+      :button-loading="buttonLoading"
+      :status-options="wms_repair_notice_status"
+      :handover-status-options="wms_repair_handover_status"
+      @submit="submitForm"
+      @cancel="cancel"
+    />
+  </div>
+</template>
+
+<script setup name="RepairNotice">
+import { getCurrentInstance } from "vue";
+import RepairNoticeQuery from "./components/RepairNoticeQuery.vue";
+import RepairNoticeTable from "./components/RepairNoticeTable.vue";
+import RepairNoticeDialog from "./components/RepairNoticeDialog.vue";
+import useRepairNotice from "./useRepairNotice";
+
+const { proxy } = getCurrentInstance();
+
+/**
+ * 字典使用方式参考系统公告页面
+ * 实际字典类型名称请按你项目中的真实字典编码调整
+ */
+const {
+  wms_repair_notice_status,
+  wms_repair_handover_status
+} = proxy.useDict("wms_repair_notice_status", "wms_repair_handover_status");
+
+const {
+  open,
+  title,
+  loading,
+  buttonLoading,
+  showSearch,
+  total,
+  noticeList,
+  queryParams,
+  form,
+  rules,
+  getList,
+  handleQuery,
+  resetQuery,
+  handleAdd,
+  handleUpdate,
+  handleDelete,
+  handleExport,
+  submitForm,
+  cancel
+} = useRepairNotice(proxy);
+</script>

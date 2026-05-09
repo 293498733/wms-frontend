@@ -1,0 +1,152 @@
+import { BrowserMultiFormatReader } from "@zxing/browser";
+
+const DEFAULT_DEBOUNCE_MS = 1500;
+
+export function createScanDecoder(options = {}) {
+  const {
+    videoEl,
+    onScanSuccess,
+    debounceMs = DEFAULT_DEBOUNCE_MS
+  } = options;
+
+  const reader = new BrowserMultiFormatReader();
+
+  let decoding = false;
+  let destroyed = false;
+  let rafId = 0;
+  let canvas = null;
+  let ctx = null;
+
+  let processing = false;
+  let lastScannedText = "";
+  let lastScannedAt = 0;
+
+  function ensureCanvas() {
+    if (!canvas) {
+      canvas = document.createElement("canvas");
+      ctx = canvas.getContext("2d", {
+        willReadFrequently: true
+      });
+    }
+    return { canvas, ctx };
+  }
+
+  function resetRuntimeState() {
+    processing = false;
+    lastScannedText = "";
+    lastScannedAt = 0;
+  }
+
+  function shouldIgnoreResult(text) {
+    const now = Date.now();
+    const normalizedText = String(text || "").trim();
+
+    if (!normalizedText) {
+      return true;
+    }
+
+    if (
+      processing ||
+      (normalizedText === lastScannedText && now - lastScannedAt < debounceMs)
+    ) {
+      return true;
+    }
+
+    processing = true;
+    lastScannedText = normalizedText;
+    lastScannedAt = now;
+    return false;
+  }
+
+  function doneProcessing() {
+    processing = false;
+  }
+
+  async function decodeFrame() {
+    if (!decoding || destroyed) return;
+
+    const video = videoEl?.value;
+    if (!video || video.readyState < 2 || video.videoWidth <= 0 || video.videoHeight <= 0) {
+      rafId = requestAnimationFrame(decodeFrame);
+      return;
+    }
+
+    try {
+      const { canvas: currentCanvas, ctx: currentCtx } = ensureCanvas();
+
+      currentCanvas.width = video.videoWidth;
+      currentCanvas.height = video.videoHeight;
+
+      currentCtx.drawImage(
+        video,
+        0,
+        0,
+        video.videoWidth,
+        video.videoHeight,
+        0,
+        0,
+        video.videoWidth,
+        video.videoHeight
+      );
+
+      const result = await reader.decodeFromCanvas(currentCanvas);
+
+      if (result?.getText) {
+        const text = result.getText();
+
+        if (!shouldIgnoreResult(text)) {
+          try {
+            await onScanSuccess?.(String(text || "").trim());
+          } finally {
+            doneProcessing();
+          }
+        }
+      }
+    } catch (error) {
+      if (error?.name !== "NotFoundException") {
+        console.warn("扫码解析异常", error);
+      }
+    } finally {
+      if (decoding && !destroyed) {
+        rafId = requestAnimationFrame(decodeFrame);
+      }
+    }
+  }
+
+  function start() {
+    if (decoding) return;
+    destroyed = false;
+    decoding = true;
+    resetRuntimeState();
+    rafId = requestAnimationFrame(decodeFrame);
+  }
+
+  function stop() {
+    decoding = false;
+    if (rafId) {
+      cancelAnimationFrame(rafId);
+      rafId = 0;
+    }
+  }
+
+  function destroy() {
+    stop();
+    destroyed = true;
+    resetRuntimeState();
+
+    try {
+      reader.reset?.();
+    } catch (error) {
+      console.warn("重置 reader 失败", error);
+    }
+
+    canvas = null;
+    ctx = null;
+  }
+
+  return {
+    start,
+    stop,
+    destroy
+  };
+}

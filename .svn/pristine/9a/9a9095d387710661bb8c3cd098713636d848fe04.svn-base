@@ -1,0 +1,306 @@
+<template>
+  <div class="mobile-item-create" v-loading="loading || buttonLoading">
+    <div class="mobile-item-create__header">
+      <div class="mobile-item-create__header-main">
+        <div class="mobile-item-create__title">新增商品</div>
+        <div class="mobile-item-create__desc">
+          商品不存在时，可在手机端直接创建后再返回入库
+        </div>
+      </div>
+      <el-button text @click="handleBack">返回</el-button>
+    </div>
+
+    <el-card shadow="never" class="mobile-item-create__card">
+      <template #header>
+        <div class="mobile-item-create__section-title">基础信息</div>
+      </template>
+
+      <div
+        v-if="scanCode"
+        class="mobile-item-create__scan-tip"
+      >
+        当前扫码值：
+        <span class="mobile-item-create__scan-code">{{ scanCode }}</span>
+        <span class="mobile-item-create__scan-desc">
+          已默认回填到首个规格条码，可按实际情况修改
+        </span>
+      </div>
+
+      <el-form
+        ref="itemFormRef"
+        :model="form"
+        :rules="rules"
+        label-position="top"
+        class="mobile-item-create__form"
+      >
+        <el-form-item label="商品名称" prop="itemName">
+          <el-input
+            v-model="form.itemName"
+            placeholder="请输入商品名称"
+            clearable
+          />
+        </el-form-item>
+
+        <el-form-item label="商品分类" prop="itemCategory">
+          <div class="mobile-item-create__picker-row">
+            <el-input
+              :model-value="selectedCategoryName"
+              placeholder="请选择商品分类"
+              readonly
+              @click="categoryDrawerVisible = true"
+            />
+            <el-button @click="categoryDrawerVisible = true">选择</el-button>
+          </div>
+        </el-form-item>
+
+        <el-form-item label="商品编号" prop="itemCode">
+          <el-input
+            v-model="form.itemCode"
+            placeholder="请输入商品编号"
+            clearable
+          />
+        </el-form-item>
+
+        <el-form-item label="商品单位" prop="unit">
+          <el-input
+            v-model="form.unit"
+            placeholder="请输入商品单位，如：个/箱/瓶"
+            clearable
+          />
+        </el-form-item>
+
+        <el-form-item label="商品品牌" prop="itemBrand">
+          <el-select
+            v-model="form.itemBrand"
+            clearable
+            filterable
+            placeholder="请选择商品品牌"
+            style="width: 100%"
+          >
+            <el-option
+              v-for="item in itemBrandList"
+              :key="item.id"
+              :label="item.brandName"
+              :value="item.id"
+            />
+          </el-select>
+        </el-form-item>
+
+        <el-form-item label="备注" prop="remark">
+          <el-input
+            v-model="form.remark"
+            type="textarea"
+            :rows="3"
+            maxlength="100"
+            show-word-limit
+            placeholder="请输入备注"
+          />
+        </el-form-item>
+      </el-form>
+    </el-card>
+
+    <el-card shadow="never" class="mobile-item-create__card">
+      <template #header>
+        <div class="mobile-item-create__section-head">
+          <span class="mobile-item-create__section-title">规格信息</span>
+          <span class="mobile-item-create__section-extra">
+            共 {{ skuForm.itemSkuList.length }} 个规格
+          </span>
+        </div>
+      </template>
+
+      <MobileItemSkuList
+        v-model="skuForm.itemSkuList"
+        :scan-code="scanCode"
+      />
+    </el-card>
+
+    <div class="mobile-item-create__footer">
+      <el-button class="mobile-item-create__footer-btn" @click="handleReset">
+        重置
+      </el-button>
+      <el-button
+        class="mobile-item-create__footer-btn"
+        type="primary"
+        :loading="buttonLoading"
+        @click="submitForm"
+      >
+        保存商品
+      </el-button>
+    </div>
+
+    <CategorySelectDrawer
+      v-model="categoryDrawerVisible"
+      :tree-data="itemCategoryTreeList"
+      :current-value="form.itemCategory"
+      @confirm="handleSelectCategory"
+    />
+  </div>
+</template>
+
+<script setup name="MobileItemCreate">
+import { computed, nextTick, onMounted, reactive, ref } from "vue";
+import { useRoute, useRouter } from "vue-router";
+import { ElMessage } from "element-plus";
+import { addItem } from "@/api/wms/item";
+import { useWmsStore } from "@/store/modules/wms";
+import MobileItemSkuList from "./components/MobileItemSkuList.vue";
+import CategorySelectDrawer from "./components/CategorySelectDrawer.vue";
+
+const router = useRouter();
+const route = useRoute();
+const wmsStore = useWmsStore();
+
+const itemFormRef = ref();
+const loading = ref(false);
+const buttonLoading = ref(false);
+const categoryDrawerVisible = ref(false);
+
+const scanCode = computed(() => String(route.query.scanCode || "").trim());
+const fromPage = computed(() => String(route.query.from || "").trim());
+const returnPath = computed(() => String(route.query.returnPath || "/m/receipt/scan").trim());
+const needRestoreReceiptDraft = computed(() => String(route.query.restoreReceiptDraft || "") === "1");
+
+const itemBrandList = computed(() => wmsStore.itemBrandList || []);
+const itemCategoryTreeList = computed(() => wmsStore.itemCategoryTreeList || []);
+const itemCategoryMap = computed(() => wmsStore.itemCategoryMap || new Map());
+
+const initFormData = () => ({
+  id: undefined,
+  itemCode: undefined,
+  itemName: undefined,
+  itemCategory: undefined,
+  unit: undefined,
+  itemBrand: undefined,
+  remark: undefined
+});
+
+const createDefaultSku = () => ({
+  id: "",
+  itemId: "",
+  skuName: "",
+  skuCode: scanCode.value || "",
+  barcode: scanCode.value || "",
+  length: null,
+  width: null,
+  height: null,
+  netWeight: null,
+  grossWeight: null,
+  costPrice: null,
+  sellingPrice: null
+});
+
+const form = ref(initFormData());
+
+const skuForm = reactive({
+  itemSkuList: [createDefaultSku()]
+});
+
+const rules = {
+  itemName: [{ required: true, message: "商品名称不能为空", trigger: "blur" }],
+  itemCategory: [{ required: true, message: "商品分类不能为空", trigger: "change" }]
+};
+
+const selectedCategoryName = computed(() => {
+  if (!form.value.itemCategory) return "";
+  return itemCategoryMap.value.get(form.value.itemCategory)?.categoryName || "";
+});
+
+onMounted(async () => {
+  loading.value = true;
+  try {
+    if (!wmsStore.itemBrandList?.length) {
+      await wmsStore.getItemBrandList();
+    }
+    if (!wmsStore.itemCategoryTreeList?.length) {
+      await wmsStore.getItemCategoryTreeList();
+    }
+    if (!wmsStore.itemCategoryList?.length) {
+      await wmsStore.getItemCategoryList();
+    }
+  } finally {
+    loading.value = false;
+  }
+});
+
+function handleSelectCategory(node) {
+  form.value.itemCategory = node.id;
+}
+
+function validateSkuList() {
+  if (!skuForm.itemSkuList.length) {
+    ElMessage.error("至少添加一个商品规格");
+    return false;
+  }
+
+  const invalidIndex = skuForm.itemSkuList.findIndex(item => !String(item.skuName || "").trim());
+  if (invalidIndex !== -1) {
+    ElMessage.error(`第 ${invalidIndex + 1} 个规格名称不能为空`);
+    return false;
+  }
+
+  return true;
+}
+
+async function goBackToReceiptAfterCreate() {
+  await router.push({
+    path: returnPath.value || "/m/receipt/scan",
+    query: {
+      restoreReceiptDraft: needRestoreReceiptDraft.value ? "1" : "1",
+      created: "1",
+      scanCode: scanCode.value || ""
+    }
+  });
+}
+
+async function submitForm() {
+  const valid = await itemFormRef.value?.validate().catch(() => false);
+  if (!valid) return;
+  if (!validateSkuList()) return;
+
+  const params = {
+    ...form.value,
+    sku: skuForm.itemSkuList.map(item => ({
+      ...item
+    }))
+  };
+
+  buttonLoading.value = true;
+  try {
+    await addItem(params);
+    ElMessage.success("新增成功");
+
+    if (fromPage.value === "mobileReceipt") {
+      await goBackToReceiptAfterCreate();
+      return;
+    }
+
+    await handleReset();
+  } finally {
+    buttonLoading.value = false;
+  }
+}
+
+async function handleReset() {
+  form.value = initFormData();
+  skuForm.itemSkuList = [createDefaultSku()];
+  await nextTick();
+  itemFormRef.value?.clearValidate?.();
+}
+
+async function handleBack() {
+  if (fromPage.value === "mobileReceipt") {
+    await router.push({
+      path: returnPath.value || "/m/receipt/scan",
+      query: {
+        restoreReceiptDraft: needRestoreReceiptDraft.value ? "1" : "1"
+      }
+    });
+    return;
+  }
+
+  router.back();
+}
+</script>
+
+<style scoped lang="scss" src="./create.scss"></style>

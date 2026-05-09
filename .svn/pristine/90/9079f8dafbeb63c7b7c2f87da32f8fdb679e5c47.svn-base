@@ -1,0 +1,169 @@
+<template>
+  <div>
+    <el-row :gutter="10" class="mb8">
+      <el-col :span="1.5">
+        <el-button
+          type="primary"
+          plain
+          icon="Plus"
+          @click="$emit('add')"
+          v-hasPermi="['wms:notice:add']"
+        >
+          新增
+        </el-button>
+      </el-col>
+
+      <el-col :span="1.5">
+        <el-button
+          type="warning"
+          plain
+          icon="Download"
+          @click="$emit('export')"
+          v-hasPermi="['wms:notice:export']"
+        >
+          导出
+        </el-button>
+      </el-col>
+
+      <right-toolbar
+        v-model:showSearch="localShowSearch"
+        @queryTable="$emit('queryTable')"
+      />
+    </el-row>
+
+    <el-table v-loading="loading" :data="noticeList" border>
+      <el-table-column label="返修通知单号" prop="noticeNo" min-width="220" show-overflow-tooltip/>
+      <el-table-column label="送修人" prop="applicantName" min-width="100"/>
+      <el-table-column label="发起机构" prop="applicantDeptName" min-width="140" show-overflow-tooltip/>
+      <el-table-column label="处理人" prop="handlerName" min-width="100"/>
+      <el-table-column label="处理机构" prop="handlerDeptName" min-width="140" show-overflow-tooltip/>
+      <el-table-column label="项目包编码" prop="projectPackageCode" min-width="140" show-overflow-tooltip/>
+      <el-table-column label="物流单号" prop="logisticsNo" min-width="150" show-overflow-tooltip/>
+      <el-table-column label="故障件名称" prop="faultyDeviceName" min-width="140" show-overflow-tooltip/>
+      <el-table-column label="故障件型号" prop="faultyDeviceModel" min-width="140" show-overflow-tooltip/>
+      <el-table-column label="送修数量" prop="repairQuantity" width="90" align="center"/>
+
+      <el-table-column label="寄出日期" align="center" prop="shippedDate" width="120">
+        <template #default="scope">
+          <span>{{ parseTime(scope.row.shippedDate, "{y}-{m}-{d}") }}</span>
+        </template>
+      </el-table-column>
+
+      <el-table-column label="交接状态" align="center" prop="handoverStatus" width="100">
+        <template #default="scope">
+          <dict-tag :options="handover_status" :value="scope.row.handoverStatus"/>
+        </template>
+      </el-table-column>
+
+      <el-table-column label="单据状态" align="center" prop="status" width="100">
+        <template #default="scope">
+          <dict-tag :options="repair_notice_status" :value="scope.row.status"/>
+        </template>
+      </el-table-column>
+
+      <el-table-column label="操作" align="center" width="160" fixed="right" class-name="small-padding fixed-width">
+        <template #default="scope">
+          <el-button
+            link
+            type="primary"
+            icon="Edit"
+            @click="$emit('edit', scope.row)"
+            v-hasPermi="['wms:notice:edit']"
+          >
+            修改
+          </el-button>
+          <el-button
+            link
+            type="primary"
+            icon="Delete"
+            @click="$emit('delete', scope.row)"
+            v-hasPermi="['wms:notice:remove']"
+          >
+            删除
+          </el-button>
+        </template>
+      </el-table-column>
+    </el-table>
+
+    <pagination
+      v-show="total > 0"
+      :total="total"
+      v-model:page="localQueryParams.pageNum"
+      v-model:limit="localQueryParams.pageSize"
+      @pagination="$emit('page-change')"
+    />
+  </div>
+</template>
+
+<script setup>
+import {getCurrentInstance, ref, watch} from "vue";
+
+const {proxy} = getCurrentInstance();
+const {handover_status, repair_notice_status} = proxy.useDict(
+  "handover_status",
+  "repair_notice_status"
+);
+const props = defineProps({
+  loading: {
+    type: Boolean,
+    default: false
+  },
+  noticeList: {
+    type: Array,
+    default: () => []
+  },
+  total: {
+    type: Number,
+    default: 0
+  },
+  queryParams: {
+    type: Object,
+    required: true
+  },
+  showSearch: {
+    type: Boolean,
+    default: true
+  },
+  statusOptions: {
+    type: Array,
+    default: () => []
+  },
+  handoverStatusOptions: {
+    type: Array,
+    default: () => []
+  }
+});
+
+const emit = defineEmits([
+  "add",
+  "edit",
+  "delete",
+  "export",
+  "queryTable",
+  "page-change",
+  "update:showSearch"
+]);
+
+const localShowSearch = ref(props.showSearch);
+const localQueryParams = ref({...props.queryParams});
+
+watch(
+  () => props.showSearch,
+  (val) => {
+    localShowSearch.value = val;
+  },
+  {immediate: true}
+);
+
+watch(localShowSearch, (val) => {
+  emit("update:showSearch", val);
+});
+
+watch(
+  () => props.queryParams,
+  (val) => {
+    localQueryParams.value = val;
+  },
+  {deep: true, immediate: true}
+);
+</script>

@@ -1,0 +1,258 @@
+<template>
+  <el-dialog
+    :model-value="modelValue"
+    width="100%"
+    top="0"
+    destroy-on-close
+    :close-on-click-modal="false"
+    class="scan-receipt-dialog"
+    @close="handleClose"
+  >
+    <template #header>
+      <div class="scan-receipt-dialog__header">
+        <div class="scan-receipt-dialog__header-left">
+          <div class="scan-receipt-dialog__title">扫码</div>
+          <div class="scan-receipt-dialog__subtitle">
+            {{ scannerRunning ? "请将二维码或条码对准识别框" : statusText }}
+          </div>
+        </div>
+
+        <div class="scan-receipt-dialog__header-actions">
+          <button
+            type="button"
+            class="scan-receipt-dialog__camera-trigger"
+            :disabled="switchingCamera || startingScanner || !displayCameraList.length"
+            @click="toggleCameraPanel"
+          >
+            <span class="scan-receipt-dialog__camera-trigger-icon">📷</span>
+          </button>
+        </div>
+      </div>
+    </template>
+
+    <div class="scan-receipt-dialog__body">
+      <div class="scan-receipt-dialog__stage">
+        <ScanCameraView
+          ref="cameraViewRef"
+          :active="scannerRunning"
+          :compact="true"
+        />
+
+        <div
+          v-if="cameraPanelVisible"
+          class="scan-receipt-dialog__camera-panel"
+        >
+          <div class="scan-receipt-dialog__camera-panel-title">切换镜头</div>
+
+          <div class="scan-receipt-dialog__camera-list">
+            <button
+              v-for="item in displayCameraList"
+              :key="item.id"
+              type="button"
+              class="scan-receipt-dialog__camera-item"
+              :class="{
+                'scan-receipt-dialog__camera-item--active': selectedCameraId === item.id
+              }"
+              :disabled="switchingCamera || startingScanner"
+              @click="handleCameraChange(item.id)"
+            >
+              {{ item.displayLabel }}
+            </button>
+          </div>
+        </div>
+
+        <div class="scan-receipt-dialog__hint">
+          扫不出时再切换镜头
+        </div>
+      </div>
+    </div>
+  </el-dialog>
+</template>
+
+<script setup name="ScanReceiptDialog">
+import { computed, nextTick, onBeforeUnmount, ref, watch } from "vue";
+import { ElMessage } from "element-plus";
+import ScanCameraView from "./ScanCameraView.vue";
+import { createScannerStreamManager } from "./useScannerStream";
+import { createScanDecoder } from "./useScanDecoder";
+
+const props = defineProps({
+  modelValue: {
+    type: Boolean,
+    default: false
+  }
+});
+
+const emit = defineEmits(["update:modelValue", "scanned"]);
+
+const SCAN_DEBOUNCE_MS = 1500;
+
+const scannerRunning = ref(false);
+const startingScanner = ref(false);
+const switchingCamera = ref(false);
+const cameraPanelVisible = ref(false);
+
+const cameraList = ref([]);
+const selectedCameraId = ref("");
+const currentCameraLabel = ref("");
+const statusText = ref("正在准备摄像头");
+
+const cameraViewRef = ref(null);
+
+const videoElementRef = computed(() => cameraViewRef.value?.videoRef?.value || null);
+
+const streamManager = createScannerStreamManager({
+  videoEl: videoElementRef,
+  onCameraListChange(list) {
+    cameraList.value = list || [];
+  },
+  onCurrentCameraChange(camera) {
+    selectedCameraId.value = camera?.id || "";
+    currentCameraLabel.value = camera ? streamManager.formatCameraLabel(camera) : "";
+  }
+});
+
+const displayCameraList = computed(() => {
+  return (cameraList.value || []).map(item => ({
+    ...item,
+    displayLabel: streamManager.formatCameraLabel(item)
+  }));
+});
+
+const decoder = createScanDecoder({
+  videoEl: videoElementRef,
+  debounceMs: SCAN_DEBOUNCE_MS,
+  async onScanSuccess(decodedText) {
+    const normalizedText = String(decodedText || "").trim();
+    if (!normalizedText) return;
+
+    emit("scanned", normalizedText);
+    ElMessage.success(`识别成功：${normalizedText}`);
+    emit("update:modelValue", false);
+  }
+});
+
+watch(
+  () => props.modelValue,
+  async val => {
+    if (val) {
+      await nextTick();
+      cameraPanelVisible.value = false;
+      statusText.value = "正在准备摄像头";
+      await prepareAndStart();
+      return;
+    }
+
+    await destroyScanner();
+    cameraPanelVisible.value = false;
+    statusText.value = "已关闭扫码";
+  }
+);
+
+onBeforeUnmount(async () => {
+  await destroyScanner();
+});
+
+async function prepareAndStart() {
+  try {
+    await streamManager.initCameraList();
+    await startScanner();
+  } catch (error) {
+    console.error("初始化扫码失败", error);
+    statusText.value = "摄像头初始化失败";
+    ElMessage.error("初始化扫码失败，请检查摄像头权限");
+  }
+}
+
+function handleClose() {
+  emit("update:modelValue", false);
+}
+
+function toggleCameraPanel() {
+  if (!cameraList.value.length) return;
+  cameraPanelVisible.value = !cameraPanelVisible.value;
+}
+
+async function startScanner() {
+  if (scannerRunning.value || startingScanner.value) return;
+
+  try {
+    startingScanner.value = true;
+    statusText.value = "正在启动摄像头";
+
+    const result = await streamManager.start(selectedCameraId.value);
+
+    selectedCameraId.value = result?.currentCameraId || "";
+    currentCameraLabel.value = result?.currentCamera
+      ? streamManager.formatCameraLabel(result.currentCamera)
+      : "";
+
+    scannerRunning.value = true;
+    statusText.value = currentCameraLabel.value
+      ? `当前镜头：${currentCameraLabel.value}`
+      : "摄像头已启动，正在识别";
+
+    decoder.start();
+  } catch (error) {
+    console.error("启动扫码失败", error);
+    scannerRunning.value = false;
+    statusText.value = "无法启动扫码，请检查摄像头权限";
+    ElMessage.error("无法启动扫码，请检查摄像头权限或浏览器环境");
+  } finally {
+    startingScanner.value = false;
+  }
+}
+
+async function destroyScanner() {
+  try {
+    decoder.destroy();
+  } catch (error) {
+    console.warn("销毁 decoder 失败", error);
+  }
+
+  try {
+    streamManager.stop();
+  } catch (error) {
+    console.warn("停止摄像头流失败", error);
+  }
+
+  scannerRunning.value = false;
+  switchingCamera.value = false;
+  startingScanner.value = false;
+}
+
+async function handleCameraChange(cameraId) {
+  const targetCamera = cameraList.value.find(item => item.id === cameraId);
+  if (!targetCamera || switchingCamera.value) return;
+
+  try {
+    switchingCamera.value = true;
+    statusText.value = "正在切换镜头";
+
+    decoder.stop();
+
+    const result = await streamManager.switchCamera(targetCamera.id);
+
+    selectedCameraId.value = result?.currentCameraId || targetCamera.id;
+    currentCameraLabel.value = result?.currentCamera
+      ? streamManager.formatCameraLabel(result.currentCamera)
+      : streamManager.formatCameraLabel(targetCamera);
+
+    scannerRunning.value = true;
+    statusText.value = currentCameraLabel.value
+      ? `当前镜头：${currentCameraLabel.value}`
+      : "镜头已切换，正在识别";
+
+    decoder.start();
+    cameraPanelVisible.value = false;
+  } catch (error) {
+    console.error("切换镜头失败", error);
+    statusText.value = "切换镜头失败";
+    ElMessage.error("切换镜头失败");
+  } finally {
+    switchingCamera.value = false;
+  }
+}
+</script>
+
+<style scoped lang="scss" src="./scan-receipt-dialog.scss"></style>

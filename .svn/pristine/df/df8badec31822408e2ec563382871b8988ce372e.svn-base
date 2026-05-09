@@ -1,0 +1,164 @@
+{
+  "hash": "b1a99c41",
+  "browserHash": "d2551757",
+  "optimized": {
+    "@element-plus/icons-vue": {
+      "src": "../../@element-plus/icons-vue/dist/index.js",
+      "file": "@element-plus_icons-vue.js",
+      "fileHash": "f868d7bc",
+      "needsInterop": false
+    },
+    "@vueup/vue-quill": {
+      "src": "../../@vueup/vue-quill/dist/vue-quill.esm-bundler.js",
+      "file": "@vueup_vue-quill.js",
+      "fileHash": "df512c7b",
+      "needsInterop": false
+    },
+    "@vueuse/core": {
+      "src": "../../@vueuse/core/index.mjs",
+      "file": "@vueuse_core.js",
+      "fileHash": "125c7e81",
+      "needsInterop": false
+    },
+    "axios": {
+      "src": "../../axios/index.js",
+      "file": "axios.js",
+      "fileHash": "2b8347ee",
+      "needsInterop": true
+    },
+    "echarts": {
+      "src": "../../echarts/index.js",
+      "file": "echarts.js",
+      "fileHash": "c374f5d5",
+      "needsInterop": false
+    },
+    "element-plus": {
+      "src": "../../element-plus/es/index.mjs",
+      "file": "element-plus.js",
+      "fileHash": "a2e475d9",
+      "needsInterop": false
+    },
+    "element-plus/lib/locale/lang/zh-cn": {
+      "src": "../../element-plus/lib/locale/lang/zh-cn.js",
+      "file": "element-plus_lib_locale_lang_zh-cn.js",
+      "fileHash": "2d4fed47",
+      "needsInterop": true
+    },
+    "file-saver": {
+      "src": "../../file-saver/dist/FileSaver.min.js",
+      "file": "file-saver.js",
+      "fileHash": "9f6f98d7",
+      "needsInterop": true
+    },
+    "fuse.js": {
+      "src": "../../fuse.js/dist/fuse.esm.js",
+      "file": "fuse__js.js",
+      "fileHash": "70ed8d40",
+      "needsInterop": false
+    },
+    "js-cookie": {
+      "src": "../../js-cookie/dist/js.cookie.mjs",
+      "file": "js-cookie.js",
+      "fileHash": "2a1d08c2",
+      "needsInterop": false
+    },
+    "jsbarcode": {
+      "src": "../../jsbarcode/bin/JsBarcode.js",
+      "file": "jsbarcode.js",
+      "fileHash": "7e38871f",
+      "needsInterop": true
+    },
+    "jsencrypt/bin/jsencrypt.min": {
+      "src": "../../jsencrypt/bin/jsencrypt.min.js",
+      "file": "jsencrypt_bin_jsencrypt__min.js",
+      "fileHash": "942d49c3",
+      "needsInterop": true
+    },
+    "moment": {
+      "src": "../../moment/dist/moment.js",
+      "file": "moment.js",
+      "fileHash": "7b4cfadb",
+      "needsInterop": true
+    },
+    "nprogress": {
+      "src": "../../nprogress/nprogress.js",
+      "file": "nprogress.js",
+      "fileHash": "fd37935a",
+      "needsInterop": true
+    },
+    "pinia": {
+      "src": "../../pinia/dist/pinia.mjs",
+      "file": "pinia.js",
+      "fileHash": "c4cfe1b7",
+      "needsInterop": false
+    },
+    "qrcode": {
+      "src": "../../qrcode/lib/browser.js",
+      "file": "qrcode.js",
+      "fileHash": "a30fcc14",
+      "needsInterop": true
+    },
+    "vue": {
+      "src": "../../vue/dist/vue.runtime.esm-bundler.js",
+      "file": "vue.js",
+      "fileHash": "3cec5331",
+      "needsInterop": false
+    },
+    "vue-cropper": {
+      "src": "../../vue-cropper/dist/vue-cropper.es.js",
+      "file": "vue-cropper.js",
+      "fileHash": "80bffb61",
+      "needsInterop": false
+    },
+    "vue-plugin-hiprint": {
+      "src": "../../vue-plugin-hiprint/dist/vue-plugin-hiprint.js",
+      "file": "vue-plugin-hiprint.js",
+      "fileHash": "73ebdcf0",
+      "needsInterop": true
+    },
+    "vue-router": {
+      "src": "../../vue-router/dist/vue-router.mjs",
+      "file": "vue-router.js",
+      "fileHash": "05e4591b",
+      "needsInterop": false
+    },
+    "vue3-seamless-scroll": {
+      "src": "../../vue3-seamless-scroll/dist/vue3-seamless-scroll.es.js",
+      "file": "vue3-seamless-scroll.js",
+      "fileHash": "7b93daf7",
+      "needsInterop": false
+    }
+  },
+  "chunks": {
+    "html2canvas.esm-GAHVHOXB": {
+      "file": "html2canvas__esm-GAHVHOXB.js"
+    },
+    "purify.es-MZAE2VBX": {
+      "file": "purify__es-MZAE2VBX.js"
+    },
+    "index.es-RY57CX3L": {
+      "file": "index__es-RY57CX3L.js"
+    },
+    "chunk-QM2MBZ2N": {
+      "file": "chunk-QM2MBZ2N.js"
+    },
+    "chunk-A3BUMZGZ": {
+      "file": "chunk-A3BUMZGZ.js"
+    },
+    "chunk-YGWLVKKF": {
+      "file": "chunk-YGWLVKKF.js"
+    },
+    "chunk-BCEC4RYN": {
+      "file": "chunk-BCEC4RYN.js"
+    },
+    "chunk-2C7CNHZ7": {
+      "file": "chunk-2C7CNHZ7.js"
+    },
+    "chunk-OPXYHXZE": {
+      "file": "chunk-OPXYHXZE.js"
+    },
+    "chunk-S5KM4IGW": {
+      "file": "chunk-S5KM4IGW.js"
+    }
+  }
+}

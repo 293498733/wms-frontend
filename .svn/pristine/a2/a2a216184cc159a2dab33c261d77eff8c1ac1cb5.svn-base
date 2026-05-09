@@ -1,0 +1,1 @@
+import{H as t}from"./index.c820f9c2.js";function m(e){return t({url:"/wms/movementOrderDetail/list/"+e,method:"get"})}function o(e){return t({url:"/wms/movementOrderDetail/"+e,method:"delete"})}export{o as d,m as l};
