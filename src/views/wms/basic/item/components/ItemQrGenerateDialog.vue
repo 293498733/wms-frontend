@@ -39,6 +39,16 @@
 
       <el-table :data="generateLines" border max-height="420">
         <el-table-column label="规格型号名称" prop="itemName" min-width="220" show-overflow-tooltip />
+        <el-table-column label="物品分类名称" min-width="140" show-overflow-tooltip>
+          <template #default="{ row }">
+            {{ resolveCategoryName(null, row) || '-' }}
+          </template>
+        </el-table-column>
+        <el-table-column label="品牌名称" min-width="140" show-overflow-tooltip>
+          <template #default="{ row }">
+            {{ resolveBrandName(null, row) || '-' }}
+          </template>
+        </el-table-column>
         <el-table-column label="编号" prop="itemCode" min-width="140" show-overflow-tooltip />
         <el-table-column label="单位" prop="unit" width="90" />
         <el-table-column label="当前数量" prop="goodsCount" width="100" align="center" />
@@ -74,6 +84,8 @@
           </template>
         </el-table-column>
         <el-table-column label="预生成编码" prop="preCode" min-width="220" show-overflow-tooltip />
+        <el-table-column label="品牌名称" prop="brandName" min-width="140" show-overflow-tooltip />
+        <el-table-column label="物品分类名称" prop="categoryName" min-width="150" show-overflow-tooltip />
         <el-table-column label="规格型号名称" prop="itemName" min-width="180" show-overflow-tooltip />
         <el-table-column label="规格型号编号" prop="itemCode" min-width="140" show-overflow-tooltip />
         <el-table-column label="过期时间" prop="expireTime" min-width="170" />
@@ -102,6 +114,7 @@ import QRCode from 'qrcode'
 import { saveAs } from 'file-saver'
 
 import { generateItemSkuQrPre } from '@/api/wms/itemSkuQrPre'
+import { useWmsStore } from '@/store/modules/wms'
 
 const props = defineProps({
   visible: {
@@ -117,6 +130,7 @@ const props = defineProps({
 const emit = defineEmits(['update:visible', 'success'])
 
 const { proxy } = getCurrentInstance()
+const wmsStore = useWmsStore()
 
 const loading = ref(false)
 const generated = ref(false)
@@ -166,15 +180,23 @@ async function handleGenerate() {
     const res = await generateItemSkuQrPre(payload)
     const data = res.data || res
     const records = data.records || []
-    qrRecords.value = await Promise.all(records.map(async record => ({
-      ...record,
-      qrPayload: record.preCode,
-      qrDataUrl: await QRCode.toDataURL(record.preCode, {
-        errorCorrectionLevel: 'M',
-        margin: 1,
-        width: 180
-      })
-    })))
+    const selectedItemMap = new Map(generateLines.value.map(item => [String(item.id), item]))
+    qrRecords.value = await Promise.all(records.map(async record => {
+      const sourceItem = selectedItemMap.get(String(record.itemId))
+      return {
+        ...record,
+        brandName: resolveBrandName(record, sourceItem),
+        categoryName: resolveCategoryName(record, sourceItem),
+        itemName: normalizeText(record.itemName) || normalizeText(sourceItem?.itemName),
+        itemCode: normalizeText(record.itemCode) || normalizeText(sourceItem?.itemCode),
+        qrPayload: record.preCode,
+        qrDataUrl: await QRCode.toDataURL(record.preCode, {
+          errorCorrectionLevel: 'M',
+          margin: 1,
+          width: 180
+        })
+      }
+    }))
     result.value = data
     generated.value = true
     emit('success', data)
@@ -197,11 +219,13 @@ function resetDialog() {
 }
 
 function exportCsv() {
-  const header = ['批次号', '预生成编码', '规格型号ID', '规格型号编号', '规格型号名称', '状态', '过期时间']
+  const header = ['批次号', '预生成编码', '规格型号ID', '品牌名称', '物品分类名称', '规格型号编号', '规格型号名称', '状态', '过期时间']
   const rows = qrRecords.value.map(row => [
     row.batchNo,
     row.preCode,
     row.itemId,
+    row.brandName,
+    row.categoryName,
     row.itemCode,
     row.itemName,
     row.status,
@@ -227,8 +251,20 @@ async function downloadQrSheet() {
 
 async function renderQrSheet(records, pageNo, totalPages) {
   const cellWidth = 260
-  const cellHeight = 300
   const columns = 4
+  const titleMaxWidth = 220
+  const codeMaxWidth = 230
+  const titleFont = '13px Arial'
+  const codeFontSize = 12
+  const lineHeight = 17
+  const measureCanvas = document.createElement('canvas')
+  const measureCtx = measureCanvas.getContext('2d')
+  measureCtx.font = titleFont
+  const maxTitleLines = Math.max(
+    1,
+    ...records.map(record => wrapTextLines(measureCtx, getQrTitle(record), titleMaxWidth).length)
+  )
+  const cellHeight = Math.max(300, 228 + maxTitleLines * lineHeight)
   const rows = Math.ceil(records.length / columns)
   const canvas = document.createElement('canvas')
   canvas.width = columns * cellWidth
@@ -239,7 +275,6 @@ async function renderQrSheet(records, pageNo, totalPages) {
   ctx.textAlign = 'center'
   ctx.textBaseline = 'top'
   ctx.fillStyle = '#1f2937'
-  ctx.font = '14px Arial'
 
   for (let index = 0; index < records.length; index++) {
     const record = records[index]
@@ -249,8 +284,9 @@ async function renderQrSheet(records, pageNo, totalPages) {
     const y = row * cellHeight
     const image = await loadImage(record.qrDataUrl)
     ctx.drawImage(image, x + 40, y + 16, 180, 180)
-    drawText(ctx, record.itemName || '', x + cellWidth / 2, y + 204, 220)
-    drawText(ctx, record.preCode || '', x + cellWidth / 2, y + 232, 230)
+    ctx.font = titleFont
+    const titleLineCount = drawWrappedText(ctx, getQrTitle(record), x + cellWidth / 2, y + 204, titleMaxWidth, lineHeight)
+    drawFittedText(ctx, getQrCodeLabel(record), x + cellWidth / 2, y + 204 + titleLineCount * lineHeight + 6, codeMaxWidth, codeFontSize)
   }
 
   await new Promise(resolve => {
@@ -268,9 +304,8 @@ function exportHtml() {
   const cards = qrRecords.value.map(row => `
     <section class="card">
       <img src="${row.qrDataUrl}" alt="${escapeHtml(row.preCode)}" />
-      <strong>${escapeHtml(row.itemName || '')}</strong>
-      <span>${escapeHtml(row.preCode || '')}</span>
-      <small>${escapeHtml(row.itemCode || '')}</small>
+      <strong>${escapeHtml(getQrTitle(row))}</strong>
+      <span>${escapeHtml(getQrCodeLabel(row))}</span>
     </section>
   `).join('')
   const html = `<!doctype html>
@@ -283,10 +318,9 @@ body{font-family:Arial,"Microsoft YaHei",sans-serif;margin:20px;color:#1f2937}
 .grid{display:grid;grid-template-columns:repeat(4,180px);gap:18px}
 .card{break-inside:avoid;text-align:center;border:1px solid #dcdfe6;padding:10px}
 .card img{width:150px;height:150px}
-.card strong,.card span,.card small{display:block;word-break:break-all;line-height:1.5}
+.card strong,.card span{display:block;overflow-wrap:anywhere;word-break:break-word;line-height:1.5}
 .card strong{font-size:13px}
 .card span{font-size:12px}
-.card small{font-size:11px;color:#606266}
 @media print{body{margin:10px}.card{page-break-inside:avoid}}
 </style>
 </head>
@@ -319,17 +353,107 @@ function dataUrlToBlob(dataUrl) {
   return new Blob([bytes], { type: mime })
 }
 
-function drawText(ctx, text, x, y, maxWidth) {
-  const value = String(text || '')
+function drawWrappedText(ctx, text, x, y, maxWidth, lineHeight) {
+  const lines = wrapTextLines(ctx, text, maxWidth)
+  if (!lines.length) return 0
+  lines.forEach((line, index) => {
+    ctx.fillText(line, x, y + index * lineHeight)
+  })
+  return lines.length
+}
+
+function wrapTextLines(ctx, text, maxWidth) {
+  const value = normalizeText(text)
+  if (!value) return []
+  const parts = value.split('-').filter(Boolean)
+  if (parts.length <= 1) {
+    return breakLongText(ctx, value, maxWidth)
+  }
+  const lines = []
+  let current = ''
+  parts.forEach(part => {
+    const candidate = current ? `${current}-${part}` : part
+    if (!current || ctx.measureText(candidate).width <= maxWidth) {
+      current = candidate
+      return
+    }
+    lines.push(...breakLongText(ctx, current, maxWidth))
+    current = part
+  })
+  if (current) {
+    lines.push(...breakLongText(ctx, current, maxWidth))
+  }
+  return lines
+}
+
+function breakLongText(ctx, text, maxWidth) {
+  const value = normalizeText(text)
+  if (!value) return []
+  const lines = []
+  let current = ''
+  Array.from(value).forEach(char => {
+    const candidate = current + char
+    if (!current || ctx.measureText(candidate).width <= maxWidth) {
+      current = candidate
+      return
+    }
+    lines.push(current)
+    current = char
+  })
+  if (current) {
+    lines.push(current)
+  }
+  return lines
+}
+
+function drawFittedText(ctx, text, x, y, maxWidth, fontSize) {
+  const value = normalizeText(text)
   if (!value) return
-  let current = value
-  while (ctx.measureText(current).width > maxWidth && current.length > 4) {
-    current = current.slice(0, -1)
+  let currentFontSize = fontSize
+  ctx.font = `${currentFontSize}px Arial`
+  while (ctx.measureText(value).width > maxWidth && currentFontSize > 9) {
+    currentFontSize -= 1
+    ctx.font = `${currentFontSize}px Arial`
   }
-  if (current !== value) {
-    current = current.slice(0, -3) + '...'
-  }
-  ctx.fillText(current, x, y)
+  ctx.fillText(value, x, y)
+}
+
+function getQrTitle(row) {
+  const brandName = normalizeText(row?.brandName)
+  const categoryName = normalizeText(row?.categoryName)
+  const itemName = normalizeText(row?.itemName)
+  return [brandName, categoryName, itemName].filter(Boolean).join('-') || itemName
+}
+
+function getQrCodeLabel(row) {
+  return normalizeText(row?.preCode)
+}
+
+function normalizeText(value) {
+  return String(value ?? '').trim()
+}
+
+function resolveBrandName(record, sourceItem) {
+  return normalizeText(record?.brandName)
+    || normalizeText(record?.itemBrandName)
+    || normalizeText(sourceItem?.brandName)
+    || normalizeText(sourceItem?.itemBrandName)
+    || normalizeText(sourceItem?.itemBrandInfo?.brandName)
+    || normalizeText(getMapValue(wmsStore.itemBrandMap, sourceItem?.itemBrand)?.brandName)
+}
+
+function resolveCategoryName(record, sourceItem) {
+  return normalizeText(record?.categoryName)
+    || normalizeText(record?.itemCategoryName)
+    || normalizeText(sourceItem?.categoryName)
+    || normalizeText(sourceItem?.itemCategoryName)
+    || normalizeText(sourceItem?.itemCategoryInfo?.categoryName)
+    || normalizeText(getMapValue(wmsStore.itemCategoryMap, sourceItem?.itemCategory)?.categoryName)
+}
+
+function getMapValue(map, key) {
+  if (key === null || key === undefined || !map?.get) return undefined
+  return map.get(key) || map.get(String(key))
 }
 
 function escapeHtml(value) {

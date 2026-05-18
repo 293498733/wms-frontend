@@ -93,7 +93,7 @@
   </el-drawer>
 </template>
 <script setup lang="ts" name="SkuSelect">
-import {computed, reactive, ref} from 'vue';
+import {computed, nextTick, reactive, ref, watch} from 'vue';
 import {listItemSkuPage} from "@/api/wms/itemSku";
 import {useWmsStore} from '@/store/modules/wms'
 const loading = ref(false)
@@ -103,7 +103,11 @@ const query = reactive({
   skuName: '',
   barcode: ''
 });
-const selectItemSkuVoCheck = ref([])
+// 使用 Map 跟踪跨页选中项，key = row.id（即 skuId），避免翻页时 reseve-selection
+// 的 selection-change 事件仅携带当前页可见行导致跨页选中项丢失。
+const selectedMap = ref(new Map())
+const suppressSelectionSync = ref(false)
+const selectItemSkuVoCheck = computed(() => [...selectedMap.value.values()])
 const skuSelectFormRef = ref(null)
 const total = ref(0);
 const pageReq = reactive({
@@ -134,11 +138,20 @@ const getList = () => {
     pageSize: pageReq.size
   }
   loading.value = true
+  // 屏蔽翻页/查询时 el-table 数据替换触发的 selection-change 事件，
+  // 防止 handleSelectionChange 中按当前页数据清空跨页已选项。
+  suppressSelectionSync.value = true
   listItemSkuPage(data).then((res) => {
     const content = [...res.rows];
     list.value = content.map((it) => ({...it, id: it.skuId, checked: false}));
     total.value = res.total;
-  }).then(() => toggleSelection()).finally(() => loading.value = false);
+    return nextTick()
+  }).then(() => toggleSelection()).finally(() => {
+    loading.value = false
+    // 延迟一帧恢复，确保 toggleSelection 中的 toggleRowSelection 触发的
+    // selection-change 也已处理完毕（此时 suppress 仍为 true，事件会被忽略）。
+    setTimeout(() => { suppressSelectionSync.value = false }, 0)
+  });
 }
 // 定义props
 const props = defineProps({
@@ -188,15 +201,33 @@ function handleOkClick() {
   emit('handleOkClick', selectItemSkuVoCheck.value);
   clearQuantity()
 }
-/** 多选框选中数据 */
+/** 多选框选中数据 — 维护跨页 Map，避免翻页时仅保留当前页选中项 */
 const handleSelectionChange = (selection) => {
-  selectItemSkuVoCheck.value = selection
+  if (suppressSelectionSync.value) return
+  const nextMap = new Map(selectedMap.value)
+  // 先移除当前页所有行的 key，再将当前页实际勾选项放回
+  list.value.forEach((row) => {
+    nextMap.delete(String(row.id))
+  })
+  selection.forEach((row) => {
+    if (row.id != null) {
+      nextMap.set(String(row.id), row)
+    }
+  })
+  selectedMap.value = nextMap
 }
 
 const toggleSelection = () => {
+  // 恢复当前页中已存在于 selectedMap 的勾选行
+  list.value.forEach((row) => {
+    if (row.id != null && selectedMap.value.has(String(row.id))) {
+      skuSelectFormRef.value.toggleRowSelection(row, true)
+    }
+  })
+  // 同时恢复父组件传入的初始选中项（这些可能未在 selectedMap 中）
   props.selectedSku.forEach(selected => {
-    const index = list.value.findIndex(it => selected.id=== it.id)
-    if (index !== -1) {
+    const index = list.value.findIndex(it => selected.id === it.id)
+    if (index !== -1 && !selectedMap.value.has(String(selected.id))) {
       skuSelectFormRef.value.toggleRowSelection(list.value[index], true)
     }
   })
@@ -211,6 +242,7 @@ const judgeSelectable = (row) => {
 
 
 function clearQuantity() {
+  selectedMap.value = new Map()
   skuSelectFormRef.value.clearSelection()
 }
 
@@ -246,6 +278,22 @@ const getRepairStatusTagType = (status) => {
   }
   return mapping[status] ?? 'info'
 }
+// 抽屉打开时，将父组件预选项同步到 selectedMap
+watch(
+  () => props.modelValue,
+  (visible) => {
+    if (visible) {
+      const map = new Map()
+      props.selectedSku.forEach((row) => {
+        if (row.id != null) {
+          map.set(String(row.id), row)
+        }
+      })
+      selectedMap.value = map
+    }
+  }
+)
+
 defineExpose({
   getList
 })

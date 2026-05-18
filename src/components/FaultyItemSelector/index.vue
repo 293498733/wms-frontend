@@ -17,13 +17,14 @@
     <el-dialog
       v-model="dialogVisible"
       title="选择故障件设备明细"
-      width="1200px"
+      width="min(1180px, calc(100vw - 32px))"
+      top="5vh"
       append-to-body
       destroy-on-close
       class="faulty-item-selector__dialog"
     >
       <div class="faulty-item-selector__toolbar">
-        <el-form :inline="true" :model="queryParams">
+        <el-form class="faulty-item-selector__query-form" :inline="true" :model="queryParams">
           <el-form-item label="物品类型">
             <el-tree-select
               v-model="selectedCategoryId"
@@ -34,7 +35,7 @@
               check-strictly
               filterable
               clearable
-              style="width: 220px"
+              class="faulty-item-selector__field faulty-item-selector__field--category"
               @change="handleItemQuery"
             />
           </el-form-item>
@@ -44,7 +45,7 @@
               v-model="queryParams.keyword"
               placeholder="请输入规格型号名称/编码"
               clearable
-              style="width: 240px"
+              class="faulty-item-selector__field"
               @keyup.enter="handleItemQuery"
             />
           </el-form-item>
@@ -53,12 +54,12 @@
               v-model="queryParams.skuKeyword"
               placeholder="请输入物品名称/编号/条码"
               clearable
-              style="width: 240px"
+              class="faulty-item-selector__field"
               @keyup.enter="handleSkuQuery"
             />
           </el-form-item>
 
-          <el-form-item>
+          <el-form-item class="faulty-item-selector__actions">
             <el-button type="primary" @click="handleItemQuery">查询型号</el-button>
             <el-button type="primary" plain @click="handleSkuQuery" :disabled="!activeItemId">查询物品</el-button>
             <el-button @click="handleReset">重置</el-button>
@@ -66,18 +67,25 @@
         </el-form>
       </div>
 
-      <el-row :gutter="12">
-        <el-col :span="11">
-          <div class="faulty-item-selector__panel-title">第一步：选择规格型号</div>
+      <div class="faulty-item-selector__content">
+        <section class="faulty-item-selector__panel faulty-item-selector__panel--item">
+          <div class="faulty-item-selector__panel-title">
+            <span>第一步：选择规格型号</span>
+            <el-tag v-if="itemTableData.length" size="small" effect="plain">
+              {{ itemTableData.length }} 条
+            </el-tag>
+          </div>
           <el-table
             v-loading="itemLoading"
             ref="itemTableRef"
             :key="itemTableRenderKey"
             :data="itemTableData"
             border
-            height="420px"
+            height="430px"
             row-key="__itemRowKey"
             highlight-current-row
+            empty-text="暂无规格型号"
+            class="faulty-item-selector__table"
             @current-change="handleItemCurrentChange"
             @row-dblclick="handleItemRowDbClick"
           >
@@ -91,12 +99,13 @@
               </template>
             </el-table-column>
           </el-table>
-        </el-col>
-        <el-col :span="13">
+        </section>
+
+        <section class="faulty-item-selector__panel faulty-item-selector__panel--sku">
           <div class="faulty-item-selector__panel-title">
-            第二步：选择该型号下物品
-            <span v-if="activeItemName" class="faulty-item-selector__active-item">（当前型号：{{ activeItemName }}）</span>
-            <el-tag class="faulty-item-selector__selected-tag" type="info" size="small">
+            <span>第二步：选择该型号下物品</span>
+            <span v-if="activeItemName" class="faulty-item-selector__active-item">{{ activeItemName }}</span>
+            <el-tag class="faulty-item-selector__selected-tag" :type="selectedCount ? 'success' : 'info'" size="small" effect="plain">
               已选 {{ selectedCount }} 条
             </el-tag>
           </div>
@@ -106,8 +115,10 @@
             :key="skuTableRenderKey"
             :data="skuTableData"
             border
-            height="380px"
+            height="388px"
             row-key="__skuRowKey"
+            empty-text="暂无物品明细"
+            class="faulty-item-selector__table"
             @selection-change="handleSkuSelectionChange"
             @current-change="handleCurrentChange"
             @row-dblclick="handleRowDbClick"
@@ -128,12 +139,15 @@
               @pagination="handleSkuPageChange"
             />
           </div>
-        </el-col>
-      </el-row>
+        </section>
+      </div>
 
       <template #footer>
         <div class="faulty-item-selector__footer">
-          <span class="faulty-item-selector__footer-tip">已选择 {{ selectedCount }} 条物品</span>
+          <span class="faulty-item-selector__footer-tip">
+            <span class="faulty-item-selector__footer-count">{{ selectedCount }}</span>
+            条物品已选择
+          </span>
           <el-button @click="handleCancel">取消</el-button>
           <el-button type="primary" :disabled="confirmDisabled" @click="handleConfirm">
             确认选择
@@ -204,6 +218,9 @@ const currentRow = ref(null);
 const committedSelectedMap = ref(new Map()); // 父页面已确认状态
 const selectedMap = ref(new Map()); // 弹窗内草稿状态
 const suppressSelectionSync = ref(false);
+const suppressItemCurrentSync = ref(false);
+const itemRequestSeq = ref(0);
+const skuRequestSeq = ref(0);
 
 const activeItemId = ref(null);
 const activeItem = ref(null);
@@ -322,9 +339,12 @@ function buildItemQueryParams() {
 }
 
 async function fetchItemList() {
+  const requestSeq = ++itemRequestSeq.value;
   itemLoading.value = true;
   try {
     const res = await listItem(buildItemQueryParams());
+    if (requestSeq !== itemRequestSeq.value || !dialogVisible.value) return;
+
     const rows = Array.isArray(res?.rows)
       ? res.rows
       : Array.isArray(res?.data)
@@ -351,12 +371,18 @@ async function fetchItemList() {
     }));
 
     if (itemTableData.value.length) {
+      // 优先恢复上次操作的型号（activeItemId 在弹窗关闭时保留）
       const keep = itemTableData.value.find((it) => String(it.id) === String(activeItemId.value));
       const first = keep || itemTableData.value[0];
       if (first) {
         await nextTick();
+        if (requestSeq !== itemRequestSeq.value || !dialogVisible.value) return;
+        suppressItemCurrentSync.value = true;
         itemTableRef.value?.setCurrentRow(first);
-        await handleItemCurrentChange(first);
+        await nextTick();
+        if (requestSeq !== itemRequestSeq.value || !dialogVisible.value) return;
+        suppressItemCurrentSync.value = false;
+        await selectItemAndFetchSku(first);
       }
     } else {
       activeItemId.value = null;
@@ -365,24 +391,50 @@ async function fetchItemList() {
       skuTotal.value = 0;
       currentRow.value = null;
     }
+    debugLog("fetchItemList:done", {
+      itemCount: itemTableData.value.length,
+      activeItemId: activeItemId.value,
+      draftKeys: snapshotMapKeys(selectedMap.value)
+    });
   } catch (error) {
     console.error("查询规格型号失败", error);
     ElMessage.error("查询规格型号失败");
   } finally {
-    itemLoading.value = false;
+    if (requestSeq === itemRequestSeq.value) {
+      itemLoading.value = false;
+      suppressItemCurrentSync.value = false;
+    }
   }
 }
 
 async function fetchSkuList() {
   if (!activeItemId.value) {
+    const requestSeq = ++skuRequestSeq.value;
+    suppressSelectionSync.value = true;
+    skuTableRef.value?.clearSelection?.();
     skuTableData.value = [];
     skuTotal.value = 0;
+    currentRow.value = null;
+    await nextTick();
+    await new Promise((resolve) => setTimeout(resolve, 0));
+    if (requestSeq === skuRequestSeq.value) {
+      suppressSelectionSync.value = false;
+    }
     return;
   }
+  const requestSeq = ++skuRequestSeq.value;
+  const itemSnapshot = activeItem.value;
+  const itemId = activeItemId.value;
   skuLoading.value = true;
+  // 在请求数据前屏蔽 selection-change 事件，防止翻页/切换型号时
+  // Element Plus el-table 数据替换触发的空 selection-change 事件
+  // 意外清空已选中物品（selectedMap）。
+  // suppressSelectionSync 在 restoreCurrentPageSelection 完成后
+  // 由 finally 块恢复，期间所有 selection-change 都会被忽略。
+  suppressSelectionSync.value = true;
   try {
     const params = {
-      itemId: activeItemId.value,
+      itemId,
       pageNum: skuPage.value.pageNum,
       pageSize: skuPage.value.pageSize
     };
@@ -394,6 +446,8 @@ async function fetchSkuList() {
       params.currentNoticeId = props.currentNoticeId;
     }
     const res = await pageItemSkuByItemIdForRepairNotice(params);
+    if (requestSeq !== skuRequestSeq.value || !dialogVisible.value) return;
+
     const rows = Array.isArray(res?.rows) ? res.rows : [];
     skuTotal.value = Number(res?.total || 0);
     skuTableData.value = rows.map((row, index) => {
@@ -401,15 +455,15 @@ async function fetchSkuList() {
       const key = getSkuKeyBySkuId(skuId);
       return {
         ...row,
-        itemId: activeItem.value?.id ?? row.itemId ?? null,
-        itemName: activeItem.value?.itemName ?? row.itemName ?? "",
-        itemCode: activeItem.value?.itemCode ?? row.itemCode ?? "",
-        itemCategory: activeItem.value?.itemCategory ?? row.itemCategory ?? null,
-        itemCategoryName: activeItem.value?.itemCategoryName ?? row.itemCategoryName ?? "",
-        itemBrand: activeItem.value?.itemBrand ?? row.itemBrand ?? null,
-        itemBrandName: activeItem.value?.brandName ?? row.itemBrandName ?? "",
+        itemId: itemSnapshot?.id ?? row.itemId ?? null,
+        itemName: itemSnapshot?.itemName ?? row.itemName ?? "",
+        itemCode: itemSnapshot?.itemCode ?? row.itemCode ?? "",
+        itemCategory: itemSnapshot?.itemCategory ?? row.itemCategory ?? null,
+        itemCategoryName: itemSnapshot?.itemCategoryName ?? row.itemCategoryName ?? "",
+        itemBrand: itemSnapshot?.itemBrand ?? row.itemBrand ?? null,
+        itemBrandName: itemSnapshot?.brandName ?? row.itemBrandName ?? "",
         skuId,
-        __skuRowKey: key || `tmp:${activeItemId.value}:${index}`
+        __skuRowKey: key || `tmp:${itemId}:${index}`
       };
     });
     debugLog("fetchSkuList:done", {
@@ -422,37 +476,45 @@ async function fetchSkuList() {
 
     currentRow.value = null;
     await nextTick();
+    if (requestSeq !== skuRequestSeq.value || !dialogVisible.value) return;
     await restoreCurrentPageSelection();
   } catch (error) {
+    if (requestSeq !== skuRequestSeq.value || !dialogVisible.value) return;
     console.error("查询物品失败", error);
     ElMessage.error("查询物品失败");
   } finally {
-    skuLoading.value = false;
+    if (requestSeq === skuRequestSeq.value) {
+      skuLoading.value = false;
+      suppressSelectionSync.value = false;
+    }
   }
 }
 
 async function restoreCurrentPageSelection() {
   if (!props.multiple || !skuTableRef.value) return;
-  suppressSelectionSync.value = true;
-  try {
-    skuTableRef.value.clearSelection?.();
-    skuTableData.value.forEach((row) => {
-      const key = getRowKey(row);
-      if (key && selectedMap.value.has(key)) {
-        skuTableRef.value.toggleRowSelection(row, true);
-      }
-    });
-    // 延长一个事件循环，避免 clearSelection 迟到事件进入业务处理
-    await nextTick();
-    await new Promise((resolve) => setTimeout(resolve, 0));
-  } finally {
-    suppressSelectionSync.value = false;
-  }
+  skuTableRef.value.clearSelection?.();
+  const toggledKeys = [];
+  skuTableData.value.forEach((row) => {
+    const key = getRowKey(row);
+    if (key && selectedMap.value.has(key)) {
+      skuTableRef.value.toggleRowSelection(row, true);
+      toggledKeys.push(key);
+    }
+  });
+  debugLog("restoreCurrentPageSelection", {
+    pageKeys: skuTableData.value.map((row) => getRowKey(row)).filter((k) => k),
+    toggledKeys,
+    mapSize: selectedMap.value.size
+  });
+  // 延长一个事件循环，避免 clearSelection 迟到事件进入业务处理
+  await nextTick();
+  await new Promise((resolve) => setTimeout(resolve, 0));
 }
 
 function openDialog() {
   debugSessionId.value += 1;
   hasShownInvalidKeyWarn.value = false;
+  // 重新从父组件 props 构建 committed map（覆盖可能过期的缓存）
   committedSelectedMap.value = buildMapFromProps();
   initDraftFromCommitted();
   debugLog("openDialog", {
@@ -461,6 +523,36 @@ function openDialog() {
   });
   dialogVisible.value = true;
   fetchItemList();
+}
+
+/**
+ * 弹窗关闭时的清理 — 仅清理 DOM 状态（table ref / data / render key），
+ * 保留 selectedMap、committedSelectedMap、activeItemId、activeItem
+ * 以便下次打开时恢复到上次操作的型号和已选物品。
+ */
+function cleanupDialogState() {
+  const itemSeq = ++itemRequestSeq.value;
+  const skuSeq = ++skuRequestSeq.value;
+  suppressItemCurrentSync.value = true;
+  suppressSelectionSync.value = true;
+  itemTableRef.value?.setCurrentRow?.(null);
+  skuTableRef.value?.clearSelection?.();
+  itemTableRenderKey.value += 1;
+  skuTableRenderKey.value += 1;
+  itemTableData.value = [];
+  skuTableData.value = [];
+  currentRow.value = null;
+  skuTotal.value = 0;
+  skuPage.value.pageNum = 1;
+  setTimeout(() => {
+    if (itemSeq === itemRequestSeq.value) {
+      suppressItemCurrentSync.value = false;
+    }
+    if (skuSeq === skuRequestSeq.value) {
+      suppressSelectionSync.value = false;
+    }
+  }, 0);
+  // 注意：不重置 activeItemId / activeItem — 保留以便 reopen 时恢复
 }
 
 function handleItemQuery() {
@@ -480,7 +572,7 @@ function handleReset() {
   fetchItemList();
 }
 
-async function handleItemCurrentChange(row) {
+async function selectItemAndFetchSku(row) {
   if (!row) return;
   activeItemId.value = row.id;
   activeItem.value = row;
@@ -488,8 +580,13 @@ async function handleItemCurrentChange(row) {
   await fetchSkuList();
 }
 
+async function handleItemCurrentChange(row) {
+  if (suppressItemCurrentSync.value) return;
+  await selectItemAndFetchSku(row);
+}
+
 async function handleItemRowDbClick(row) {
-  await handleItemCurrentChange(row);
+  await selectItemAndFetchSku(row);
 }
 
 function handleCurrentChange(row) {
@@ -575,24 +672,18 @@ watch(
   () => dialogVisible.value,
   (visible) => {
     if (!visible) {
-      itemTableRef.value?.setCurrentRow?.(null);
-      skuTableRef.value?.clearSelection?.();
-      itemTableRenderKey.value += 1;
-      skuTableRenderKey.value += 1;
-      itemTableData.value = [];
-      skuTableData.value = [];
-      activeItemId.value = null;
-      activeItem.value = null;
-      currentRow.value = null;
-      skuTotal.value = 0;
-      skuPage.value.pageNum = 1;
-      suppressSelectionSync.value = false;
+      cleanupDialogState();
     }
   }
 );
 
 function handleClear() {
+  itemRequestSeq.value += 1;
+  skuRequestSeq.value += 1;
   selectedMap.value = new Map();
+  committedSelectedMap.value = new Map();
+  activeItemId.value = null;
+  activeItem.value = null;
   currentRow.value = null;
   emit("update:modelValue", "");
   emit("clear");
@@ -626,20 +717,98 @@ watch(
   width: 100%;
 }
 
+.faulty-item-selector__dialog {
+  :deep(.el-dialog) {
+    max-width: calc(100vw - 32px);
+  }
+
+  :deep(.el-dialog__header) {
+    margin-right: 0;
+    padding: 16px 20px 12px;
+    border-bottom: 1px solid var(--el-border-color-lighter);
+  }
+
+  :deep(.el-dialog__body) {
+    padding: 16px 20px 12px;
+  }
+
+  :deep(.el-dialog__footer) {
+    padding: 12px 20px 16px;
+    border-top: 1px solid var(--el-border-color-lighter);
+  }
+}
+
 .faulty-item-selector__toolbar {
   margin-bottom: 12px;
+  padding: 12px 14px 4px;
+  background: #f7f9fc;
+  border: 1px solid var(--el-border-color-lighter);
+  border-radius: 6px;
+}
+
+.faulty-item-selector__query-form {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: flex-start;
+  column-gap: 6px;
+
+  :deep(.el-form-item) {
+    margin-right: 10px;
+    margin-bottom: 8px;
+  }
+
+  :deep(.el-form-item__label) {
+    font-weight: 500;
+    color: var(--el-text-color-regular);
+  }
+}
+
+.faulty-item-selector__field {
+  width: 236px;
+}
+
+.faulty-item-selector__field--category {
+  width: 220px;
+}
+
+.faulty-item-selector__actions {
+  margin-left: auto;
+}
+
+.faulty-item-selector__content {
+  display: grid;
+  grid-template-columns: minmax(380px, 0.9fr) minmax(460px, 1.1fr);
+  gap: 12px;
+  min-height: 482px;
+}
+
+.faulty-item-selector__panel {
+  min-width: 0;
+  padding: 12px;
+  background: #fff;
+  border: 1px solid var(--el-border-color-lighter);
+  border-radius: 6px;
 }
 
 .faulty-item-selector__panel-title {
-  margin-bottom: 8px;
+  min-height: 24px;
+  margin-bottom: 10px;
   font-size: 13px;
   font-weight: 600;
   display: flex;
   align-items: center;
   gap: 8px;
+  color: var(--el-text-color-primary);
 }
 
 .faulty-item-selector__active-item {
+  min-width: 0;
+  padding: 1px 8px;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  background: var(--el-fill-color-light);
+  border-radius: 4px;
   color: var(--el-text-color-regular);
   font-weight: 400;
 }
@@ -648,20 +817,60 @@ watch(
   margin-left: auto;
 }
 
+.faulty-item-selector__table {
+  width: 100%;
+
+  :deep(.el-table__header th) {
+    background: #fafafa;
+    color: var(--el-text-color-regular);
+    font-weight: 600;
+  }
+
+  :deep(.el-table__row.current-row > td.el-table__cell) {
+    background: #ecf5ff;
+  }
+}
+
 .faulty-item-selector__footer {
   display: flex;
   align-items: center;
   justify-content: flex-end;
-  gap: 8px;
+  gap: 10px;
 }
 
 .faulty-item-selector__footer-tip {
   margin-right: auto;
   color: var(--el-text-color-secondary);
-  font-size: 12px;
+  font-size: 13px;
+}
+
+.faulty-item-selector__footer-count {
+  margin-right: 4px;
+  color: var(--el-color-primary);
+  font-size: 16px;
+  font-weight: 700;
 }
 
 .faulty-item-selector__pagination {
+  display: flex;
+  justify-content: flex-end;
+  min-height: 32px;
   margin-top: 8px;
+}
+
+@media (max-width: 960px) {
+  .faulty-item-selector__content {
+    grid-template-columns: 1fr;
+  }
+
+  .faulty-item-selector__actions {
+    width: 100%;
+    margin-left: 0;
+  }
+
+  .faulty-item-selector__field,
+  .faulty-item-selector__field--category {
+    width: min(100%, 320px);
+  }
 }
 </style>

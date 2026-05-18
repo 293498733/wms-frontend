@@ -50,7 +50,7 @@
               <el-form-item label="编号" prop="itemCode">
                 <el-input
                   v-model="form.itemCode"
-                  placeholder="保存后自动生成"
+                  placeholder="保存后自动生成，如 IM-DYMK-9T-M8X9K2Q"
                   disabled
                 />
               </el-form-item>

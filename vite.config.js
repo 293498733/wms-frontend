@@ -41,7 +41,7 @@ export default defineConfig(({ mode, command }) => {
       https: true,
       proxy: {
         '/dev-api': {
-          target: 'http://192.168.2.24:8080',
+          target: 'http://192.168.2.24:8081',
           changeOrigin: true,
           rewrite: (p) => p.replace(/^\/dev-api/, '')
         }
